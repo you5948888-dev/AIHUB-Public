@@ -62,7 +62,7 @@ pip-audit==2.10.1
 
 # 工具
 pywin32==311; platform_system == "Windows"
-httpx>=0.25.0
+httpx>=0.29.0
 aiofiles>=23.0.0
 
 # Milvus向量数据库
