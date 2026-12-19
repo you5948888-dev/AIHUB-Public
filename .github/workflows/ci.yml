@@ -49,7 +49,7 @@ jobs:
 
     - name: Upload test logs on failure
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: pytest-logs-${{ github.run_attempt }}
         path: |
@@ -228,7 +228,7 @@ jobs:
 
     - name: Upload audit report
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: pip-audit-report-${{ github.run_attempt }}
         path: logs/pip-audit-current.json
@@ -257,7 +257,7 @@ jobs:
 
     - name: Upload audit report
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: history-secrets-report-${{ github.run_attempt }}
         path: logs/history-secrets.json
@@ -379,7 +379,7 @@ jobs:
       # 第 106 轮（H9）：走查失败时把 `logs/walk-report.json`（逐页结论）
       # 与服务日志一起上传。没有它，CI 上只看到「exit=1」，还得本地复现。
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: walk-logs-${{ github.run_attempt }}
         path: |
