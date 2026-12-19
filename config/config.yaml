@@ -1,0 +1,143 @@
+# ============================================================
+# 模型提供商目录 —— **应用不读这个文件**
+# ============================================================
+#
+# ## 这个文件到底是什么
+#
+# 它是 ``switch_provider.py``（命令行工具）读写的一份**人工可编辑的
+# 提供商目录**，用途是「列出有哪些提供商、各自有哪些模型、当前选的是哪个」，
+# 以及给运维一个**环境变量命名契约的对照表**。
+#
+# **应用运行时不会读它。** 应用读的是仓库根目录的 ``config.yaml``
+# （`app/core/config.py` 的 `_DEFAULT_CONFIG_PATH`）。真正的调用路径走的是
+# ``app/core/provider_settings.py``，它按「数据库默认项 > 环境变量」解析，
+# 与这里写的 ``${VAR}`` 名字一一对应（见文件末尾的对照表）。
+#
+# ## 三条容易踩的约定
+#
+# 1. **改这里不会改变应用的行为。** 切换提供商真正生效的通道是
+#    ``.env`` 里的 ``AI_PROVIDER`` —— ``switch_provider.py`` 会**双写**
+#    （既改本文件用于展示，也改 ``.env`` 用于生效）。若只手工改本文件，
+#    界面与运行时都不会变。
+#
+# 2. **``${VAR}`` 占位符不会被展开。** ``ConfigFactory.load()`` 只做
+#    ``yaml.safe_load``，读到的就是字面量 ``${COMPANY_TEXT_URL}``。
+#    这里写 ``${VAR}`` 的用途是**文档**：说明「这个模型由哪个环境变量提供」。
+#    （`app/ai_models/model_manager.py` 曾把它原样当地址用，见候选池
+#    「ModelManager 加载配置时不替换 ${VAR}」；那个模块连同整代 `app/ai_models/`
+#    适配层已在第 115 轮删除 —— 它从 `app.main` 走 import 图一步都到不了。
+#    本节现在**唯一的读者是 `switch_provider.py`（CLI）**，应用侧读的是
+#    `.env` + 根 `config.yaml`（`app/core/provider_settings.py`）。）
+#
+# 3. **第 31 轮删掉了 10 个死段落**（``agents`` / ``database`` / ``logging`` /
+#    ``monitoring`` / ``project`` / ``redis`` / ``server`` / ``tools`` /
+#    ``vectorstore`` / ``workflows``）。它们没有任何消费者，留着只会让
+#    运维以为改这里有作用。逐个的归属：
+#
+#      agents.*       智能体默认参数在「智能体编排」页维护（走 /api/agents/config）
+#      database.url   已搬到根 ``config.yaml`` 的 ``database.url``
+#                     （唯一的解析实现：app/core/database.py::resolve_database_url）
+#      logging.*      已搬到根 ``config.yaml`` 的 ``logging.*``（第 30 轮接线）
+#      monitoring.*   指标端口在 app/enterprise/monitoring 里，不读配置
+#      project.*      项目名/版本不在代码里被读取
+#      redis.url      缓存走根 ``config.yaml`` 的 ``cache.redis_url``
+#      server.*       监听地址/端口读根 ``config.yaml`` 的 ``server.*``
+#      tools.*        工具注册表是代码内置的（app/tools/registry.py）
+#      vectorstore.*  Chroma 目录固定为 app/rag/indexing.py 的 VECTORSTORE_DIR
+#      workflows.*    节点上限/超时是工作流定义自己的字段
+#
+# ## 与 ``config.yaml`` 的分工（一句话）
+#
+#   config.yaml        → 应用运行时读的配置（唯一权威源）
+#   config/config.yaml → 本文件，只给 switch_provider.py 用的人工目录
+# ============================================================
+
+ai_models:
+  defaults:
+    current_provider: company_internal
+    model_types:
+      embedding:
+        enabled: true
+      multimodal:
+        enabled: false
+        fallback_to_text: true
+      text:
+        enabled: true
+  providers:
+    company_internal:
+      name: 公司内网
+      description: 公司内网模型服务，速度快但需要内网环境
+      models:
+        embedding:
+          description: 向量模型（稠密向量）
+          enabled: true
+          model_name: ${COMPANY_EMBED_MODEL}
+          url: ${COMPANY_EMBED_URL}
+        embedding_sparse:
+          description: M3向量模型（稀疏向量）
+          enabled: true
+          model_name: ${COMPANY_M3_MODEL}
+          url: ${COMPANY_M3_URL}
+        multimodal:
+          description: 多模态大模型，支持图像理解
+          enabled: false
+          model_name: ${COMPANY_MULTIMODAL_MODEL}
+          url: ${COMPANY_MULTIMODAL_URL}
+        text:
+          api_key: ${COMPANY_TEXT_KEY}
+          description: 文本大模型
+          enabled: true
+          model_name: ${COMPANY_TEXT_MODEL}
+          url: ${COMPANY_TEXT_URL}
+    deepseek:
+      name: DeepSeek
+      description: DeepSeek国产大模型，性价比高，推理能力强
+      models:
+        text:
+          api_key: ${DEEPSEEK_KEY}
+          description: DeepSeek-V3对话模型
+          enabled: false
+          model_name: ${DEEPSEEK_MODEL:-deepseek-chat}
+          url: https://api.deepseek.com/v1
+        text_coder:
+          api_key: ${DEEPSEEK_KEY}
+          description: DeepSeek-Coder代码模型
+          enabled: false
+          model_name: ${DEEPSEEK_CODER_MODEL:-deepseek-coder}
+          url: https://api.deepseek.com/v1
+    mimo:
+      name: MiMo
+      description: 小米MiMo大模型，国产自主研发
+      models:
+        text:
+          api_key: ${MIMO_KEY}
+          description: MiMo对话模型
+          enabled: false
+          model_name: ${MIMO_MODEL:-mimo-chat}
+          url: https://api.mimo.xiaomi.com/v1
+    openai:
+      name: OpenAI
+      description: OpenAI API服务
+      models:
+        text:
+          api_key: ${OPENAI_KEY}
+          description: GPT-3.5文本模型
+          enabled: false
+          model_name: ${OPENAI_MODEL:-gpt-3.5-turbo}
+          url: https://api.openai.com/v1
+    public:
+      name: 公网API
+      description: 公网API服务，需要付费但随时随地可用
+      models:
+        embedding:
+          api_key: ${PUBLIC_EMBED_KEY}
+          description: 通义千问向量模型
+          enabled: false
+          model_name: ${PUBLIC_EMBED_MODEL:-text-embedding-v2}
+          url: https://dashscope.aliyuncs.com/api/v1
+        text:
+          api_key: ${PUBLIC_TEXT_KEY}
+          description: 通义千问文本模型
+          enabled: false
+          model_name: ${PUBLIC_TEXT_MODEL:-qwen-turbo}
+          url: https://dashscope.aliyuncs.com/api/v1

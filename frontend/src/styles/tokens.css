@@ -1,0 +1,88 @@
+/*
+ * 设计 token —— 全部取自 reference-spec.md 的 B 节实测值，不自行发挥。
+ * 每个变量后面标注来源（B-x）与命中页数，便于对账。
+ * 标了「近似」的，是 spec 里未获取、按截图目测的过渡值，替换时只改这一处。
+ */
+:root {
+  /* ---------- 颜色（B-1 / B-2 / B-3 / B-4 / B-10 / B-11 / B-12） ---------- */
+  --c-primary: #1b88ff;         /* B-3 选中项文字 / B-6 主按钮底色：rgb(27,136,255) */
+  --c-text: #1f2329;            /* B-1 header / B-11 单元格：rgb(31,35,41) */
+  --c-text-nav: #303133;        /* B-3 侧栏项文字：rgb(48,49,51) */
+  --c-text-th: #646a73;         /* B-10 表头（第一套）：rgb(100,106,115) */
+  --c-text-th-2: #3a3c40;       /* B-10 表头（第二套，业务/文件类页面）：rgb(58,60,64) */
+  --c-border: #dee0e3;          /* B-7 次按钮边框 / B-9 输入框内描边：rgb(222,224,227) */
+  --c-border-card: #e4e7ed;     /* B-12 卡片边框 */
+  --c-bg-page: #f2f3f5;         /* B-4 main 背景 */
+  --c-bg-th: #f5f6f7;           /* B-10 表头底色（第一套） */
+  --c-bg-th-2: #f6f8fd;         /* B-10 表头底色（第二套） */
+  --c-bg-card: #ffffff;         /* B-12 卡片 / B-7 次按钮底色 */
+  --c-white: #ffffff;
+
+  /* ---------- 字体（B-1 / B-3 / B-6 / B-7 / B-9） ---------- */
+  --fs-base: 14px;              /* 21 页实测统一 14.0001px */
+  --fs-title: 16px;             /* 近似：B 节未单独取标题字号，参考站标题为 16px 档 */
+  --fw-normal: 400;
+  --fw-medium: 500;             /* header / 侧栏项 / 表头均为 500 */
+  --lh-nav: 45px;               /* B-3 line-height */
+  --lh-input: 21px;             /* B-9 textarea line-height */
+
+  /* ---------- 间距（B-1 / B-3 / B-4 / B-6 / B-7 / B-9 / B-10） ---------- */
+  --sp-header-x: 15px;          /* B-1 padding 0 15px */
+  --sp-main: 20px;              /* B-4 padding 20px */
+  --sp-nav-x: 20px;             /* B-3 padding 0 20px */
+  --sp-btn-y: 5px;              /* B-6/B-7 padding 5px 12px */
+  --sp-btn-x: 12px;
+  --sp-input-y: 5px;            /* B-9 padding 5px 11px */
+  --sp-input-x: 11px;
+  --sp-cell-y: 12px;            /* B-10 padding 12px 0 */
+
+  /* ---------- 形状（B-6 / B-7 / B-9 / B-12） ---------- */
+  --r-btn: 4px;                 /* B-6/B-7 border-radius 3.99994px */
+  --r-card: 4px;                /* B-12 */
+  --r-input-chat: 10px;         /* B-9 问答页 textarea 9.99994px（普通页是 4px） */
+
+  /* ---------- 阴影（B-9 / B-12） ---------- */
+  --sd-card: 0 2px 3px rgba(0, 0, 0, 0.1);              /* B-12 训练数据集/模型设置卡片 */
+  --sd-input-inset: inset 0 0 0 1px var(--c-border);    /* B-9 输入框内描边 */
+
+  /* ---------- 布局（A 节实测：sidebar 240 / header 55） ---------- */
+  --w-aside: 240px;
+  --h-header: 55px;
+  --h-nav-item: 45px;
+  --h-user-bar: 41px;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-size: var(--fs-base);
+  color: var(--c-text);
+  background: var(--c-bg-page);
+}
+
+/* 主按钮：B-6 实测值，覆盖 Element Plus 默认蓝色 */
+.el-button--primary {
+  --el-button-bg-color: var(--c-primary);
+  --el-button-border-color: var(--c-primary);
+  --el-button-hover-bg-color: var(--c-primary);
+  --el-button-hover-border-color: var(--c-primary);
+  --el-button-active-bg-color: var(--c-primary);
+  --el-button-active-border-color: var(--c-primary);
+  border-radius: var(--r-btn);
+  font-size: var(--fs-base);
+  padding: var(--sp-btn-y) var(--sp-btn-x);
+}
+
+/* 次按钮：B-7 */
+.el-button {
+  border-radius: var(--r-btn);
+  font-size: var(--fs-base);
+  padding: var(--sp-btn-y) var(--sp-btn-x);
+  border-color: var(--c-border);
+  color: var(--c-text);
+  background: var(--c-bg-card);
+}

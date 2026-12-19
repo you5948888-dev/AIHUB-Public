@@ -1,0 +1,133 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aihub"
+version = "1.0.0"
+description = "AI Agent工作流编排平台"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+    {name = "AIHUB Team"},
+]
+keywords = ["ai", "agent", "workflow", "langchain", "fastapi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+
+dependencies = [
+    # 核心框架
+    "fastapi>=0.110.0",
+    "uvicorn>=0.27.0",
+    "python-multipart>=0.0.9",
+    "python-dotenv>=1.0.0",
+    "pydantic>=2.0.0",
+    "pyyaml>=6.0",
+    "httpx>=0.25.0",
+    # AI / 本地模型
+    "torch>=2.0.0",
+    "transformers>=4.40.0",
+    "numpy>=1.24.0",
+    # LangChain 生态（1.x 拆分到独立包）
+    "langchain>=1.0.0",
+    "langchain-core>=1.0.0",
+    "langchain-community>=0.4.0",
+    "langchain-openai>=1.0.0",
+    "langchain-chroma>=1.0.0",
+    "langchain-huggingface>=1.0.0",
+    "langchain-text-splitters>=1.0.0",
+    "langgraph>=0.2.0",
+    "dashscope>=1.14.0",
+    # 文档处理
+    "unstructured>=0.15.0",
+    "markdown>=3.5.0",
+    "pdfplumber>=0.11.0",
+    "python-docx>=1.1.0",
+    "openpyxl>=3.1.0",
+    # 向量数据库
+    "chromadb>=0.5.0",
+    "pymilvus>=2.3.0",
+    # 关系数据库 / 缓存 / 认证
+    "sqlalchemy>=2.0.0",
+    "alembic>=1.13.0",
+    "redis>=5.0.0",
+    "PyJWT>=2.8.0",
+    "bcrypt>=4.0.0",
+    # 监控
+    "prometheus-client>=0.19.0",
+    "psutil>=5.9.0",
+    # 工具
+    "aiofiles>=23.0.0",
+    "pywin32>=311; platform_system == 'Windows'",
+    # 搜索与爬虫
+    "duckduckgo-search>=4.0",
+    "beautifulsoup4>=4.12.0",
+    "tavily-python>=0.3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "pytest-asyncio>=0.23.0",
+    "black>=23.0.0",
+    "isort>=5.0.0",
+    "flake8>=6.0.0",
+    "mypy>=1.0.0",
+    "pip-audit>=2.7.0",
+]
+# 仅保留真正可选的依赖：Playwright 用于 JS 渲染，需额外安装浏览器内核。
+scraper = [
+    "playwright>=1.40.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/you5948888-dev/AIHUB"
+Documentation = "https://github.com/you5948888-dev/AIHUB/docs"
+Repository = "https://github.com/you5948888-dev/AIHUB"
+
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 120
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-v --cov=app --cov-report=html"
+markers = [
+    "real_rate_limit: 保留真实限流实现，用于验证限流本身（见 tests/test_rate_limit.py）",
+]
+# langchain-community 已 sunset（见 langchain-ai/langchain-community#674），
+# 但通义千问/TextLoader 尚无独立迁移包，属信息性弃用告警，测试输出中予以过滤。
+filterwarnings = [
+    "ignore:`langchain-community` is being sunset:DeprecationWarning",
+]
+
+[tool.coverage.report]
+# 覆盖率**地板** —— 与实测整数百分比逐字相等（第 124 轮重新实测）。
+# 第 124 轮收尾干净全量：conda `agentflow` 口径 **2464 passed / 0 skipped**，
+# TOTAL **15553 stmts / 4162 miss**（564.77s；精确值 73.24% → 地板 **73**）。
+# stmts 从 15156 涨到 15553 是第 121–124 轮新增（审计落库、高并发改造、跨进程锁）
+# 的结果，覆盖率高一个整数位是这些新代码**都被测到了**，不是地板自己抬的。
+# 低于此值时 pytest 直接判负：
+#   · CI 的 `test` job（`pytest ... --cov=app --cov-report=xml`）会红；
+#   · 本地默认 `pytest`（addopts 带 `--cov=app`）也会红。
+# 改代码后须**重新实测**，再同步本值与 tests/test_coverage_gate.py 的 _MEASURED_COVERAGE_FLOOR。
+fail_under = 73
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true

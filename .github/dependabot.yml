@@ -1,0 +1,24 @@
+# Dependabot 依赖更新（第 93 轮，E3 供应链安全）
+# ------------------------------------------------------------
+# 对标 Dify / FastGPT 的「依赖 bump 披露」：依赖升级走**可审计的 PR**，
+# 而不是某天手工跑一次 `pip install -U`。每个 ecosystem 只登记一次
+# （同一 ecosystem 写两遍就是「第二处来源」，迟早漂移）。
+#
+# 为什么只开两个：本仓库的可执行依赖面就两块 ——
+#   · `pip`           → requirements.txt / pyproject.toml
+#   · `github-actions` → .github/workflows/*.yml 里各 action 的版本
+version: 2
+updates:
+  # Python 依赖（requirements.txt）
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # CI 里用到的 GitHub Actions 版本（actions/checkout、setup-python、codecov…）
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

@@ -1,0 +1,134 @@
+# ============================================================
+# 企业级部署 —— 取值参考（**本文件不会被加载**）
+# ============================================================
+#
+# ## 先读这一句
+#
+# **没有任何代码加载本文件。** 运行时只读仓库根目录的 `config.yaml`
+# （见 `app/core/config.py` 的 `_DEFAULT_CONFIG_PATH`）。
+# 也就是说：**改这里什么都不会发生。**
+#
+# 本文件的作用只有一个 —— 给出「企业部署时，那些**真实存在**的键
+# 建议取什么值」。要用它，请把需要的键**抄进 `config.yaml`**，
+# 或者按注释用环境变量（推荐，不落仓库）。
+#
+# ## 为什么曾经更糟（第 30 轮）
+#
+# 修之前，本文件里有 30 多个**代码根本不读**的键名
+# （`database.*` / `redis.*` / `circuit_breaker.*` / `rbac.*` /
+# `audit.*` / `monitoring.*` / `message_queue.*` / `security.*` /
+# `deployment.*` / `server.workers` …）。它们看起来像配置，
+# 实际上是装饰：抄进 `config.yaml` 一样不生效。
+# 本轮的判据是：
+#
+#   **配置里出现的每一个键名，都必须有一个读它的地方。**
+#
+# 所以这里现在只保留「代码真的会读」的键。被删掉的那些对应的能力
+# 确实存在（`app/enterprise/` 下的限流分层、熔断器、审计、消息队列、
+# RBAC、Prometheus），但它们**一律通过构造参数接收**，
+# 不接受配置文件驱动 —— 那是另一件事（见候选池），不在这里假装。
+#
+# 本文件与 `config.yaml` 一起被 `tests/test_config_is_consumed.py` 钉住：
+# 任何一边出现没人读的键名都会让测试变红。
+# ============================================================
+
+# ---- 服务配置 ----
+# 与 config.yaml 同构。容器部署必须用 0.0.0.0（端口映射打到容器网卡上）。
+# 环境变量 HOST / PORT 可覆盖。
+server:
+  host: "0.0.0.0"
+  port: 8090
+
+# ---- 大语言模型配置 ----
+# 兜底默认值；「当前用哪个模型」的权威源是数据库里的模型配置。
+# 环境变量 LLM_PROVIDER / LLM_MODEL / LLM_API_KEY / TONGYI_API_KEY 可覆盖。
+llm:
+  provider: "tongyi"
+  model: "qwen-turbo"
+  api_key: ""                # 建议留空，改用环境变量
+  temperature: 0.3
+  max_tokens: 2048
+
+# ---- 限流配置 ----
+# 企业内网常整栋楼共用一个出口 IP，所以 global 放宽到 1000 次 / 60 秒；
+# auth 层必须保持严格（防爆破）。分层语义见 app/middleware/rate_limit.py。
+rate_limit:
+  enabled: true
+  # 全站额度按副本数分摊（计数器是进程内的，不分摊就会被成倍放大）。
+  replicas: 1
+  global:
+    max_requests: 1000
+    window_seconds: 60
+  api:
+    max_requests: 600
+    window_seconds: 60
+  auth:
+    max_requests: 5
+    window_seconds: 60
+  stream:
+    max_requests: 20
+    window_seconds: 60
+  exempt_paths:
+    - "/"
+    - "/runtime"
+    - "/health"
+    - "/ready"
+    - "/metrics"
+    - "/favicon.ico"
+    - "/docs"
+    - "/redoc"
+    - "/openapi.json"
+  exempt_prefixes:
+    - "/static/"
+    - "/assets/"
+
+# ---- 缓存配置 ----
+# 这两个键由 app/core/cache.py 的 CacheFactory 读取。
+# 填了 redis_url 就用 Redis，否则用进程内内存缓存（max_size 是它的上限）。
+cache:
+  redis_url: "redis://localhost:6379/0"
+  max_size: 10000
+
+# ---- 支持的文档格式 ----
+# 「支持哪些格式」的**唯一权威源**。见根 config.yaml 的说明。
+supported_extensions:
+  - ".pdf"
+  - ".txt"
+  - ".md"
+  - ".markdown"
+  - ".doc"
+  - ".docx"
+  - ".xls"
+  - ".xlsx"
+
+# ---- 鉴权配置 ----
+# 与 config.yaml 的 auth 段同构；这里是企业部署的取值示例。
+# 密钥优先取环境变量 AF_JWT_SECRET，其次才取本段。
+# 公开的示例密钥（your-secret-key-change-in-production 之类）会被**拒绝**，
+# 不会因为写进配置就生效。
+auth:
+  enabled: true
+  secret_key: ""           # 建议留空，改用环境变量 AF_JWT_SECRET
+  algorithm: "HS256"
+  expire_minutes: 480      # 企业内网按一个工作日
+  # 账号状态缓存秒数（见根 config.yaml 的说明）。企业配置把 Token 有效期
+  # 放宽到一个工作日，一旦有人被停用 / 被撤掉管理员，不核对账号状态的话
+  # 那个 Token 能继续用满 8 小时 —— 所以这里更要保留这个核对。
+  account_state_ttl_seconds: 5
+  # 图形验证码（第 144 轮，说明见根 config.yaml 的 auth.captcha）。
+  # 企业配置把 Token 有效期放宽到一个工作日，入口更该挡住脚本化爆破。
+  captcha:
+    enabled: true
+    ttl_seconds: 120
+  public_paths: []
+  public_prefixes: []
+  blocked_paths: []        # 例如 ["/metrics"]：连探针也要求凭据
+
+# ---- 日志配置 ----
+# 生产环境建议保持 INFO：DEBUG 会把每条 SQL、每个 HTTP 请求都打出来。
+logging:
+  level: "INFO"
+  format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+  date_format: "%Y-%m-%d %H:%M:%S"
+  # 每个副本一份目录，避免多进程抢同一个轮转文件（详见 config.yaml 的同名注释）。
+  dir: "logs"

@@ -1,0 +1,112 @@
+[
+ {
+  "name": "Azure OpenAI",
+  "file": "p01.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "千帆大模型",
+  "file": "p02.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Ollama",
+  "file": "p03.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "OpenAI",
+  "file": "p04.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Kimi",
+  "file": "p05.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "通义千问",
+  "file": "p06.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "智谱AI",
+  "file": "p07.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "讯飞星火",
+  "file": "p08.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "DeepSeek",
+  "file": "p09.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Gemini",
+  "file": "p10.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "火山引擎",
+  "file": "p11.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "腾讯混元",
+  "file": "p12.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "腾讯云",
+  "file": "p13.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Amazon Bedrock",
+  "file": "p14.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "本地模型",
+  "file": "p15.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Xorbits Inference",
+  "file": "p16.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "vLLM",
+  "file": "p17.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "阿里云百炼",
+  "file": "p18.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Anthropic",
+  "file": "p19.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "SILICONFLOW",
+  "file": "p20.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "Text Embeddings Inference",
+  "file": "p21.svg",
+  "hasSvg": true
+ },
+ {
+  "name": "OCR",
+  "file": "p22.svg",
+  "hasSvg": true
+ }
+]

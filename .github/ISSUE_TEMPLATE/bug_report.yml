@@ -1,0 +1,35 @@
+name: 缺陷报告（Bug report）
+description: 报告一个可复现的缺陷
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请**只填可复现的事实**，不要粘贴密钥 / 令牌 / 内网地址。
+        安全类问题请改走私密渠道（见仓库根的 SECURITY.md），不要开公开 Issue。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 期望行为 vs 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 尽量给最小可复现步骤（哪一页 / 哪个接口 / 什么输入）
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 看到 …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      description: 出问题的分支或 commit
+    validations:
+      required: false

@@ -1,0 +1,72 @@
+# 单机 Docker Compose：默认 SQLite + 进程内缓存。
+#
+# 只包含「按当前代码真的能跑起来」的服务：
+#   app        主服务，读仓库根 config.yaml（只读挂载）
+#   redis      可选缓存；默认未被应用使用，启用方式见 docs/部署指南.md
+#   prometheus 抓取 /metrics/prometheus
+#   grafana    可视化，默认口令 admin/admin（上线前必须改）
+#
+# 使用前：cp .env.example .env，并填好模型密钥与 AF_* 鉴权变量。
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./knowledge_base:/app/knowledge_base
+      - ./vectorstore:/app/vectorstore
+      - ./config.yaml:/app/config.yaml:ro
+    environment:
+      - AI_PROVIDER=${AI_PROVIDER:-company_internal}
+      - DATABASE_URL=sqlite:///data/aihub.db
+      - AF_AUTH_ENABLED=${AF_AUTH_ENABLED:-false}
+      - AF_JWT_SECRET=${AF_JWT_SECRET:-}
+    healthcheck:
+      # 镜像基于 python:3.12-slim，不含 curl；用标准库探 /ready。
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/ready')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  # 可选缓存。应用只读 config.yaml 的 cache.redis_url，不读 REDIS_URL；
+  # 要启用，把 redis_url 改成 redis://redis:6379/0 后重启 app。
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:-admin}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  prometheus_data:
+  grafana_data:

@@ -1,0 +1,147 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# 敏感信息 - 不要上传
+.env
+.env.*
+!.env.example
+.env.local
+.env.production
+.env.staging
+*.key
+*.pem
+secrets.yaml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+
+# Data
+data/
+*.db
+*.sqlite
+
+# Models（仅忽略仓库根的模型权重目录；不能写成 models/，
+# 否则会误伤 app/models/ ORM 源码目录）
+/models/
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Vector Store
+vectorstore/
+chroma/
+milvus/
+
+# 知识库内容（运行时数据，可能含私有资料，整体不进版本控制）
+# 整个目录忽略而不只是 uploads/——以后往这里放别的东西也不会漏
+knowledge_base/
+
+# Cache
+.cache/
+*.cache
+
+# Temporary files
+*.tmp
+*.temp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Test
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Documentation build
+docs/_build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Misc
+*.bak
+*.backup
+
+# Large files
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx
+*.zip
+*.tar.gz
+*.rar
+
+# Model files
+bge-base-zh-v1.5/
+bge-reranker-base/
+
+# 内网配置（本地使用）
+config/config.local.yaml
+
+# 工作区 AI 助手数据（会话记忆、本地技能等，不应进入版本控制）
+.workbuddy-ai/
+.pylibs/
+# 第 228 轮：3.12 的覆盖层（greenlet 等 cp312 轮子）。和 .pylibs 一样是
+# 「通过 PYTHONPATH 注入的便携依赖目录」，不进仓库，也不该以未跟踪文件的形式挂在 git status 上。
+.pylibs312/
+data/*.db.bak-*
+
+# 项目内部文档：本地保留，不上传（防止成果被复制）
+# 但保留目录本身与说明文件，让仓库结构完整
+docs/*
+!docs/.gitkeep
+!docs/README.md
+
+# 内部文档的本地备份（防止分支切换时丢失）
+.docs-local-backup.tar.gz
+
+# 迭代打磨记录（对标清单 / 决策 / 实证 / 纪要）：本地留痕，不进版本控制
+.iteration-refinement/
+
+# pytest 的临时根目录（第 173 轮：放到工作区内，避开本机 safe-delete 钩子在收尾时打断）
+# 第 238 轮：--basetemp 会随手起名（.pytest-tmp2 / .pytest-full …），逐个登记跟不上，
+# 统一忽略 .pytest-*/ ；本机 safe-delete 钩子会拦住批量删除，留着就是一堆未跟踪目录。
+.pytest-*/
+
+# Vue 工程（frontend/）的依赖与产物：源码可以考虑入库，node_modules 绝对不能
+frontend/node_modules/
+frontend/dist/

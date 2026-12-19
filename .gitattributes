@@ -1,0 +1,50 @@
+# ============================================================================
+# Line-ending policy
+# ----------------------------------------------------------------------------
+# Store LF in the repository; check out the platform convention on disk
+# (core.autocrlf=true is used on Windows). This keeps `git diff` stable and
+# reviewable across Windows / Linux / macOS contributors, and prevents the
+# whole-file "phantom diff" that appears when a text file is stored with
+# mixed line endings.
+#
+# Added 2026-10-08 after templates/index.html was found committed with mixed
+# CRLF/LF endings, which made git treat it as binary (`i/-text`) and rendered
+# every edit as a full-file rewrite.
+# ============================================================================
+
+# Auto-detect text files and normalize to LF in the repository.
+* text=auto
+
+# --- Source / docs / config: always text -----------------------------------
+*.py     text
+*.html   text
+*.htm    text
+*.css    text
+*.js     text
+*.json   text
+*.md     text
+*.txt    text
+*.yaml   text
+*.yml    text
+*.toml   text
+*.ini    text
+*.cfg    text
+*.sql    text
+Dockerfile  text
+Makefile    text
+*.ps1    text
+*.bat    text
+
+# Shell scripts must use LF on every platform (they are executed by /bin/sh).
+*.sh     text eol=lf
+
+# --- Binary assets: never normalize ----------------------------------------
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.gif    binary
+*.ico    binary
+*.pdf    binary
+*.bin    binary
+*.db     binary
+*.sqlite3 binary

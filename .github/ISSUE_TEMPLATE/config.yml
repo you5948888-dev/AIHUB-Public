@@ -1,0 +1,7 @@
+# 让「随便开一个空 Issue」这个入口关掉 —— 空白 Issue 对可复现的缺陷报告没有帮助，
+# 反而把「没填模板」与「真的没问题」混在一起。
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/you5948888-dev/AIHub/security/advisories/new
+    about: 安全类问题请走私密渠道，不要开公开 Issue

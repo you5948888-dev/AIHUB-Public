@@ -1,0 +1,255 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIHUB - 模型选择</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        .header p { font-size: 1.2em; opacity: 0.9; }
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .card h2 { color: #333; margin-bottom: 20px; font-size: 1.5em; }
+        .current-provider {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .current-provider .label { font-size: 0.9em; opacity: 0.9; }
+        .current-provider .value { font-size: 1.8em; font-weight: bold; margin-top: 5px; }
+        .providers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+        }
+        .provider-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .provider-card:hover {
+            border-color: #667eea;
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.3);
+        }
+        .provider-card.active {
+            border-color: #667eea;
+            background: linear-gradient(135deg, #667eea10 0%, #764ba210 100%);
+        }
+        .provider-card.disabled { opacity: 0.6; cursor: not-allowed; }
+        .provider-name { font-size: 1.3em; font-weight: bold; color: #333; margin-bottom: 8px; }
+        .provider-desc { color: #666; font-size: 0.9em; margin-bottom: 15px; }
+        .provider-status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+        .status-available { background: #4caf50; color: white; }
+        .status-unavailable { background: #f44336; color: white; }
+        .status-current { background: #2196f3; color: white; }
+        .btn {
+            display: inline-block;
+            padding: 12px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            display: none;
+        }
+        .message.success { background: #e8f5e9; color: #2e7d32; display: block; }
+        .message.error { background: #ffebee; color: #c62828; display: block; }
+        .config-section {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+        }
+        .config-section h3 { color: #333; margin-bottom: 15px; }
+        .config-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        .config-item:last-child { border-bottom: none; }
+        .config-label { color: #666; }
+        .config-value { color: #333; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>AIHUB</h1>
+            <p>AI Agent工作流编排平台 - 模型选择</p>
+        </div>
+
+        <div class="card">
+            <h2>当前模型提供商</h2>
+            <div class="current-provider">
+                <div class="label">正在使用</div>
+                <div class="value" id="current-provider-name">加载中...</div>
+            </div>
+            <div class="config-section" id="current-config">
+                <h3>当前配置</h3>
+                <div id="config-details">加载中...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>选择模型提供商</h2>
+            <p style="color: #666; margin-bottom: 20px;">点击切换到不同的模型提供商</p>
+            <div class="providers-grid" id="providers-grid"></div>
+            <div id="message" class="message"></div>
+        </div>
+
+        <div class="card">
+            <h2>配置说明</h2>
+            <div style="color: #666; line-height: 1.8;">
+                <p><strong>公司内网</strong>: 速度快、免费，需要在公司网络环境使用</p>
+                <p><strong>公网API</strong>: 随时随地可用，需要配置API密钥</p>
+                <p><strong>DeepSeek</strong>: 性价比高，推理能力强，推荐使用</p>
+                <p><strong>MiMo</strong>: 小米大模型，国产自主研发</p>
+                <p><strong>OpenAI</strong>: 国际标准，社区支持好</p>
+                <br>
+                <p><strong>提示</strong>: 在公司选择"公司内网"，在家选择"DeepSeek"或"公网API"</p>
+                <p><strong>配置</strong>: 编辑项目根目录的 <code>.env</code> 文件可配置API密钥</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const PROVIDERS = {
+            company_internal: { name: '公司内网', desc: '速度快、免费，需要内网环境' },
+            public: { name: '公网API', desc: '随时随地可用，需要付费' },
+            deepseek: { name: 'DeepSeek', desc: '性价比高，推理能力强' },
+            mimo: { name: 'MiMo', desc: '小米大模型，国产自主研发' },
+            openai: { name: 'OpenAI', desc: '国际标准，社区支持好' },
+        };
+
+        let currentProvider = '';
+
+        async function loadConfig() {
+            try {
+                const response = await fetch('/api/models/current');
+                const data = await response.json();
+                currentProvider = data.current_provider;
+                document.getElementById('current-provider-name').textContent =
+                    PROVIDERS[currentProvider]?.name || currentProvider;
+                renderProviders(data.providers);
+                loadCurrentConfig();
+            } catch (error) {
+                console.error('加载配置失败:', error);
+            }
+        }
+
+        async function loadCurrentConfig() {
+            try {
+                const response = await fetch('/api/models/list');
+                const data = await response.json();
+                const configHtml = `
+                    <div class="config-item">
+                        <span class="config-label">文本模型</span>
+                        <span class="config-value">${data.config.text_model || '未配置'}</span>
+                    </div>
+                    <div class="config-item">
+                        <span class="config-label">模型地址</span>
+                        <span class="config-value">${data.config.text_url || '未配置'}</span>
+                    </div>
+                `;
+                document.getElementById('config-details').innerHTML = configHtml;
+            } catch (error) {
+                console.error('加载配置详情失败:', error);
+            }
+        }
+
+        function renderProviders(providers) {
+            const grid = document.getElementById('providers-grid');
+            grid.innerHTML = '';
+            providers.forEach(provider => {
+                const info = PROVIDERS[provider.id] || {};
+                const isCurrent = provider.id === currentProvider;
+                const card = document.createElement('div');
+                card.className = `provider-card ${isCurrent ? 'active' : ''} ${!provider.available ? 'disabled' : ''}`;
+                card.innerHTML = `
+                    <div class="provider-name">${info.name || provider.name}</div>
+                    <div class="provider-desc">${info.desc || provider.description}</div>
+                    <span class="provider-status ${isCurrent ? 'status-current' : provider.available ? 'status-available' : 'status-unavailable'}">
+                        ${isCurrent ? '当前使用' : provider.available ? '可用' : '未配置'}
+                    </span>
+                `;
+                if (provider.available && !isCurrent) {
+                    card.onclick = () => switchProvider(provider.id);
+                }
+                grid.appendChild(card);
+            });
+        }
+
+        async function switchProvider(provider) {
+            if (!confirm(`确定要切换到 ${PROVIDERS[provider]?.name || provider} 吗？`)) return;
+            try {
+                const response = await fetch('/api/models/switch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ provider }),
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showMessage(`已切换到 ${data.provider_name}`, 'success');
+                    currentProvider = provider;
+                    loadConfig();
+                } else {
+                    showMessage(data.detail || '切换失败', 'error');
+                }
+            } catch (error) {
+                showMessage('切换失败: ' + error.message, 'error');
+            }
+        }
+
+        function showMessage(text, type) {
+            const msg = document.getElementById('message');
+            msg.textContent = text;
+            msg.className = `message ${type}`;
+            setTimeout(() => { msg.className = 'message'; }, 3000);
+        }
+
+        loadConfig();
+    </script>
+</body>
+</html>

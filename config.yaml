@@ -1,0 +1,295 @@
+# ============================================================
+# AIHUB - 应用配置文件
+# ============================================================
+# 本文件集中管理系统运行参数，可通过 PyYAML 加载后覆盖代码默认值。
+#
+# **本文件里出现的每一个键都必须有一个消费方**（第 30 轮）。
+# 判据：对每个键问一句「改大改小，谁会变？」—— 答不上来就是死键，
+# 而死键比没有这个键更糟：它让运维以为改这里有用。
+# 第 30 轮用「给 ConfigFactory.get 打桩、跑完整测试套件」的运行时尺子
+# 量过一遍，把 45 个没有任何读取点的键全部删掉或接线，
+# 并留下 tests/test_config_is_consumed.py 双向钉住（正向：配置里的键都在
+# 消费注册表里；反向：注册表里的键在代码里真的读得到）。
+# ============================================================
+
+# ---- 服务配置 ----
+# 监听地址与端口。也可以分别用环境变量 HOST / PORT 覆盖（优先级更高），
+# 便于「同一份代码、不同部署不同端口」而不必改仓库里的文件。
+#
+# **host 的值是 0.0.0.0，这一点不要随手改成 127.0.0.1。**
+# 容器部署（docker-compose.yml 的 `8090:8090` + Dockerfile 的
+# `CMD python app/main.py`）依赖它监听所有网卡：Docker 的端口映射是打到
+# 容器的 eth0 上的，只绑 127.0.0.1 会让映射整个失效（容器内 curl 通、
+# 容器外连不上，排查方向还完全相反）。
+# 「默认该不该收紧到 127.0.0.1」是一个安全决策，登记在候选池里单独做，
+# 不夹在「把死配置接线」这一轮里悄悄改掉 —— 那属于**静默改变行为**。
+#
+# **worker 数与热重载不在这里**：应用是用 `uvicorn.run(app, ...)` 直接起的
+# （app 是对象而不是导入字符串），此时 uvicorn 会忽略 workers / reload。
+# 写了它们只会得到「配了没用」。要改 worker 数请用命令行：
+#     uvicorn app.main:app --workers 4
+server:
+  host: "0.0.0.0"            # 监听地址（单机部署可改 127.0.0.1，容器部署别改）
+  port: 8090                  # 监听端口
+
+# ---- 数据库配置 ----
+# **这个键修之前根本没有**，而 ``app/core/database.py`` 一直在读它 ——
+# 典型的「幽灵键」：代码读、没人写，于是永远退回代码里的硬编码默认值。
+# 更糟的是同一个语义有**三处声明**，三个默认值里有两个不一样：
+#
+#   app/main.py             → data/aihub.db（**cwd 相对**）
+#   app/core/database.py    → data/app.db  （**这个文件从来不存在**）
+#   config/config.yaml      → data/aihub.db（cwd 相对）
+#
+# 后果：从 ``app/`` 目录启动会得到 ``app/data/aihub.db`` —— 第二个空库，
+# 而 ``make init-db``（在仓库根跑）建出来的默认管理员在里面看不见。
+# 症状是「登录不上」，与真实原因（路径不对）相距很远。
+#
+# 现在三处都走 app/core/database.py::resolve_database_url()（唯一实现），
+# 优先级：环境变量 DATABASE_URL > 本键 > 默认值。
+# 默认值是 sqlite:///<项目根>/data/aihub.db —— **锚定项目根，不随 cwd 变**。
+database:
+  url: ""                     # 留空 = 用默认值（sqlite:///<项目根>/data/aihub.db）
+
+# ---- 向量库连接（第 133 轮）----
+# 这一段第 30 轮曾因**没有任何读取方**被整段删除（当时 Chroma 目录写死在
+# app/rag/indexing.py）。第 133 轮因为它重新有了真实消费方而接回来：
+# app/core/vectorstore_settings.py 读这四个键，四个键都在
+# tests/test_config_is_consumed.py 的消费注册表里——不是「又加了一段死配置」。
+#
+# local：Chroma 嵌入式目录（vectorstore/），**只在单进程内一致**。
+# http ：连一台独立的 Chroma 服务（`chroma run --path ... --port 8000`）。
+#
+# **多副本部署必须用 http。** local 模式下每个副本各开一份目录、各写各的，
+# A 副本上传的文档 B 副本检索不到，而两边界面都显示「已入库」——不报错，
+# 只是偶尔「刚传的资料问不到」。
+#
+# 环境变量优先级更高：AF_CHROMA_MODE / AF_CHROMA_HOST / AF_CHROMA_PORT /
+# AF_CHROMA_SSL。mode=local 时 host/port/ssl 不生效（留在这里是为了
+# 切到 http 时不用另找一份配置）。端口写错或模式拼错会在取客户端时
+# 直接报错并指出改哪里，不会静默退回本地目录。
+vectorstore:
+  mode: "local"               # local | http
+  host: "127.0.0.1"           # Chroma 服务地址（mode=http 时生效）
+  port: 8000                  # Chroma 服务端口（默认 8000）
+  ssl: false                  # Chroma 服务是否走 HTTPS
+
+# ---- 入库任务队列（第 149 轮）----
+# 入库不再依赖请求进程里的 BackgroundTasks：每次上传 / 重新入库都会在
+# ingest_tasks 表里生成一条任务，状态机为
+#   queued → parsing → indexing → completed | failed | cancelled
+#
+# mode:
+#   inline —— 请求返回后同进程跑完（默认）。单机小部署最省事，
+#             进程被杀时任务停在进行中，重启后由僵尸回收退回队列。
+#   worker —— 只入队，由独立进程领取：
+#             python -m app.worker
+#             多副本 / API 与计算分离时必须用它，否则「任务在 A 进程，
+#             用户请求打到 B 进程」时界面看不到任务在跑。
+#             （空转时的轮询间隔由下面的 poll_interval_seconds 决定，
+#              没有 --poll 这类命令行开关。）
+# 环境变量 AF_INGEST_MODE 可覆盖本键（同一份代码、不同部署不同模式）。
+ingest:
+  mode: "inline"              # inline | worker
+  max_attempts: 3             # 同一任务最多尝试次数（含首次）
+  stale_seconds: 300          # 心跳超过这么久没刷新 = worker 已死，任务可回收
+  poll_interval_seconds: 2    # worker 空闲时的轮询间隔
+
+# ---- 大语言模型配置 ----
+# 这四个键是 **LLMFactory 的兜底默认值**。注意「当前用哪个模型」的
+# 权威源是数据库里的模型配置（「模型配置」页维护），只有那里查不到时
+# 才会落到这里 —— 见 app/core/provider_settings.py 的说明。
+llm:
+  provider: "tongyi"          # LLM 提供商
+  model: "qwen-turbo"         # 模型名称
+  api_key: ""                 # 留空则用 TONGYI_API_KEY / OPENAI_API_KEY（推荐）
+  temperature: 0.3            # 生成温度，越低越确定
+  max_tokens: 2048            # 单次生成最大 token 数
+  # ---- 模型调用熔断（第 129 轮接线，app/runtime/llm.py 读取）----
+  # 同一 provider+model 连续失败到阈值后，该组合在 timeout_seconds 内**直接快速失败**，
+  # 不再把请求打到已证实不可用的上游；超时后放少量探测请求（半开），
+  # 连续成功 success_threshold 次才恢复。只数 5xx/429/传输异常/坏响应，
+  # 4xx（鉴权错、请求体错）不计数 —— 重试同样会错。
+  circuit_breaker:
+    enabled: true             # 关掉后每次调用都直接打上游
+    failure_threshold: 5      # 连续失败多少次打开
+    success_threshold: 2      # 半开状态连续成功多少次恢复
+    timeout_seconds: 60       # 打开后多久尝试半开
+    half_open_max_calls: 3    # 半开状态同时最多放几个探测请求
+
+# ---- 已删除的段落（第 30 轮）----
+# 下面这些段原先写在本文件里，但**没有任何代码读它们** ——
+# 改它们什么都不会发生。逐条记下它们的真实归属，避免下次再写回来：
+#
+#   multi_agent.*      第 118 轮随第二条智能体栈（QAService / AgentCoordinator /
+#                      AgentRouter）一起删除。多智能体没有全局开关：它体现为
+#                      数据库里的 Agent（agent_type=multi，成员与协作模式在
+#                      「智能体编排」页配置），由 app/agents/runner.py 执行。
+#   embedding.*        向量模型现在由「模型配置」页维护（DB），
+#                      本地模型目录是 app/rag/indexing.py 的 EMBEDDING_MODEL_DIR。
+#   reranker.*         没有本地重排模型。重排是**按次请求**选的策略
+#                      （app/rag/retrieval_strategies.py 的 rerank_hits，
+#                      走 LLM 打分，模型不可用时退回原顺序并如实上报）。
+#   chunking.*         分块参数是**每个知识库自己的字段**（知识库页可调），
+#                      默认值在 app/rag/indexing.py 的 DEFAULT_CHUNK_SIZE / OVERLAP。
+#   retrieval.*        检索策略与 top_k 是**按次请求**传的参数
+#                      （对话页的检索选项、知识库检索调试页）。
+#   hybrid_search.*    混合检索权重同上，默认值在 app/api/rag_chat_api.py。
+#   paths.*            所有路径都由项目根目录推导（indexing.py 顶部），
+#                      写成配置反而会让仓库搬不动。
+
+# ---- 缓存配置 ----
+# 这两个键是 CacheFactory 真正读取的（app/core/cache.py）。
+# 修之前这里写的是 enabled 与四个 max_*_cache —— 那五个键一个都没人读，
+# 而真正被读的这两个反而没写，于是「缓存配置」段整体是装饰。
+cache:
+  redis_url: ""             # 留空用进程内内存缓存；填了则用 Redis
+  max_size: 1000            # 内存缓存条目上限
+
+# ---- 支持的文档格式 ----
+# **这是「支持哪些格式」的唯一权威源**（第 30 轮）。
+# 后端校验（app/rag/indexing.py）、上传接口的 accept 过滤、
+# 以及界面上那句「支持 pdf/txt/md/...」全部从这里派生 ——
+# 修之前这同一个事实被声明了四处，其中界面那句还漏了 .markdown。
+#
+# 改这里即可，不必改代码。但**只能填解析器认识的格式**：
+# 解析分支在 app/rag/indexing.py 的 parse_file / load_via_langchain_loader，
+# 填了没有解析分支的格式会被自动剔除并打一条 warning
+# （宁可少宣称，不可多宣称 —— 多宣称就是「界面允许、后端拒绝」）。
+supported_extensions:
+  - ".pdf"
+  - ".txt"
+  - ".md"
+  - ".markdown"
+  - ".doc"
+  - ".docx"
+  - ".xls"
+  - ".xlsx"
+
+# ---- 限流配置 ----
+# 限流键是「用户或 IP」。企业内网常整栋楼共用一个出口 IP，
+# 因此配额要按「多人共享」来估：默认 600 次 / 60 秒。
+# 页面与探针路径（见 exempt_*）不参与限流，否则界面会直接打不开。
+rate_limit:
+  enabled: true
+  # 副本数。限流计数器住在各进程内存里，副本之间互相看不见；
+  # 不填这一项，实际额度会被成倍放大（实测 2 副本时 610 次请求 0 个 429）。
+  # 这里写的额度是**全站**额度，中间件按副本数向上取整摊到每个进程。
+  # 环境变量 AF_RATE_LIMIT_REPLICAS 可以覆盖它（容器里用 scale 时更方便）。
+  replicas: 1
+  global:                  # 默认层：未命中更具体规则的请求
+    max_requests: 600
+    window_seconds: 60
+  api:                     # /api/** 普通接口
+    max_requests: 600
+    window_seconds: 60
+  auth:                    # 只有校验口令的接口（login/register）—— 防爆破，必须严格
+    max_requests: 5
+    window_seconds: 60
+  stream:                  # /chat/stream 等长连接、高开销接口
+    max_requests: 20
+    window_seconds: 60
+  exempt_paths:            # 不参与限流（页面与基础探针）
+    - "/"
+    - "/runtime"
+    - "/health"
+    - "/ready"
+    - "/metrics"
+    - "/favicon.ico"
+    - "/docs"
+    - "/redoc"
+    - "/openapi.json"
+  exempt_prefixes:
+    - "/static/"
+    - "/assets/"
+
+# ---- 鉴权配置 ----
+# 默认**开启**（第 143 轮 D54 改判；此前的 D-23-2 默认关闭）。
+#
+# 改判理由：D-23-2 写下的两条依据**都已不成立**。
+#   1. 「默认管理员口令是公开的 admin123，开了也不安全」——
+#      第 148 轮按用户要求把出厂口令固定成 admin123 且**不**强制改密
+#      （见 app/services/bootstrap.py）；这确实是公开默认口令，所以启动日志
+#      会提醒正式环境用 AF_ADMIN_PASSWORD 覆盖。但「关闭登录」的代价更大（见下）。
+#   2. 「前端还没有登录界面，开启会让 33 个页面全部 401」——
+#      第 126 轮起前端有独立全屏登录页（#afLoginGate），
+#      登录成功前整个应用骨架不渲染，401 不再是用户的默认结局。
+# 反过来，默认关闭的代价更大：**谁打开页面谁就拿到全部权限**，
+# 界面上连「登录」入口都不显示（afRenderUser 在鉴权关闭时隐藏账号区），
+# 用户会认为「这个系统没有登录」。
+#
+# 需要免登录（本机自用、自动化探针）时显式关掉：AF_AUTH_ENABLED=false。
+# 关闭时启动日志会打一条 warning，/api/auth/status 也会如实上报，
+# 不会出现「以为开了其实没开」。
+#
+# 开启时**请先配置密钥**（二选一）：
+#   - 环境变量 AF_JWT_SECRET（推荐，不落仓库）
+#   - 本段下面的 secret_key
+# 也可以用环境变量 AF_AUTH_ENABLED=true / false 覆盖本段的 enabled，
+# 便于「同一份代码、不同部署不同策略」。
+# 密钥留空时系统会为本进程生成一个随机密钥：能用，但重启后
+# 所有已签发的 Token 立即失效，用户会被要求重新登录。
+# 公开的示例密钥（如 your-secret-key-change-in-production）会被**拒绝**，
+# 不会因为写进配置就生效。
+auth:
+  enabled: true
+  secret_key: ""           # 留空则用 AF_JWT_SECRET，再留空则进程内随机生成
+  algorithm: "HS256"
+  expire_minutes: 60       # Token 有效期（分钟）
+  # 账号状态（是否启用 / 是否管理员 / 是否必须先改口令）的缓存秒数。
+  # Token 里只有「签发那一刻」的声明，而停用、降级、重置口令改的都是**库里的
+  # 字段**；中间件每次请求核对一次库里的状态，本键决定核对结果能缓存多久。
+  #   5    （默认）管理员点完「停用」最多 5 秒内生效（同进程内因写穿透失效是立刻）；
+  #   0     不缓存，每个请求都回库（实测 0.450 ms/次）；
+  #   <0    同样按「不缓存」处理 —— **不会**变成「永不过期」（见 auth.py 的说明）。
+  account_state_ttl_seconds: 5
+  # 图形验证码（第 144 轮）。开启后登录必须带 ``captcha_id`` + ``captcha_code``，
+  # 每张图**一次性**、默认 120 秒过期；关掉后登录接口不要求这两个字段。
+  #   enabled      默认开启：登录页上有这一栏，后端就必须真的校验它，
+  #                否则那一栏只是摆设（看着有防护，实际随便填都能过）。
+  #   ttl_seconds  有效期，夹在 [30, 600] 之间；配了非法值会打 warning 并退回默认。
+  # 多副本部署要把 ``AF_CAPTCHA_DIR`` 指向**共享目录**（与运行租约同一套要求），
+  # 否则取码落在 A、登录落在 B 时，B 永远说「验证码已过期」。
+  captcha:
+    enabled: true
+    ttl_seconds: 120
+  # 白名单：无需凭据即可访问。下面两个键是**追加**到内置默认值之上，
+  # 不是覆盖 —— 覆盖语义下写 `public_paths: ["/api/foo"]` 会连带把
+  # `/` 和 `/api/auth/login` 一起关掉，页面打不开也登不进去，
+  # 而配置里看不出任何异常。
+  # 内置默认：/  /runtime  /favicon.ico  /health  /ready  /metrics  /metrics/prometheus
+  #          /docs  /redoc  /openapi.json
+  #          /api/auth/login  /api/auth/register  /api/auth/status
+  #          /api/auth/captcha
+  #          /static/**  /assets/**
+  public_paths: []         # 追加的免鉴权路径
+  public_prefixes: []      # 追加的免鉴权前缀
+  blocked_paths: []        # 从白名单里剔除、强制要求凭据的路径（优先级最高）
+
+# ---- 日志配置 ----
+# 三个键都真的生效（第 30 轮接线；在此之前 LoggerFactory.initialize()
+# **从来没被应用调用过**，于是全站 108 条 logger.info 一个字都不会出现，
+# 只有 warning/error 因为 logging.lastResort 才看得见）。
+#
+# level 作用在**本应用的 logger** 上，不改第三方库的级别 ——
+# 把 root 降到 INFO 会让 httpx（每个请求一行）、sqlalchemy.engine
+# （每条 SQL 一行）的 INFO 一起涌出来，真正想看的日志反而被埋掉。
+#
+# format / date_format 写错会被捕获、退回内置默认格式，并打一条 warning：
+# 让应用因为「日志格式串写错」起不来，比日志难看严重得多。
+logging:
+  level: "INFO"                        # DEBUG / INFO / WARNING / ERROR
+  format: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+  date_format: "%Y-%m-%d %H:%M:%S"
+  # 日志目录（相对路径按项目根解析）。多副本同机部署时**每个副本一份目录**，
+  # 否则它们会抢同一个轮转文件：实测两个副本共用 logs/ 时，每条日志都要重试一次
+  # 轮转并报 PermissionError [WinError 32]，合并吞吐从 174 rps 掉到 117 rps。
+  # 环境变量 AF_LOG_DIR 优先于这里。
+  dir: "logs"
+
+# ---- 回收站（第 57 轮）----
+# 删除的文档 / 生成记录 / 分析文件先进回收站（软删除），
+# 超过保留天数后可在启动时与手动触发时被清理。
+# **0 或负数 = 永久保留**（不做自动清理）——把回收站当归档用的部署用这个。
+trash:
+  retention_days: 30

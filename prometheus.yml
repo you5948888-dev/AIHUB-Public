@@ -1,0 +1,19 @@
+# Prometheus 配置
+#
+# 默认按 docker compose 网络编写（targets 用服务名 app）。
+# 主机部署时把 app:8090 改成 127.0.0.1:8090。
+# Redis 不暴露 Prometheus 格式指标，因此没有 redis 抓取任务。
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'aihub'
+    static_configs:
+      - targets: ['app:8090']
+    metrics_path: '/metrics/prometheus'
+
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

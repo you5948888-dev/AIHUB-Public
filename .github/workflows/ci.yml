@@ -1,0 +1,387 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    # 第 106 轮（H9）：job 级超时 + pip 缓存。没有超时的 job 一旦卡住，
+    # 默认要等 GitHub 的 6 小时上限 —— 那会把「挂了」拖成「一整天没结果」。
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        python-version: ["3.12"]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: Run tests
+      run: |
+        pytest tests/ -v --cov=app --cov-report=xml
+
+    - name: Upload coverage
+      if: matrix.python-version == '3.12'
+      uses: codecov/codecov-action@v4
+      with:
+        file: ./coverage.xml
+
+    - name: Upload test logs on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: pytest-logs-${{ github.run_attempt }}
+        path: |
+          logs/
+          .pytest_cache/
+        if-no-files-found: ignore
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-lint-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-lint-
+
+    - name: Install lint tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install black isort
+
+    - name: Check formatting and import order
+      run: |
+        black --check app tests
+        isort --check-only app tests
+
+  guards:
+    # 第 77 轮：把「只有在本地跑」的守卫搬进 CI。
+    # 只接**自包含**的守卫 —— 不依赖运行中的服务、不依赖本地专属文档、
+    # 也不依赖托管解释器 + `.pylibs`。排除项与理由（详见 docs/交接上下文.md §10）：
+    #   * 41 页真浏览器走查：**第 88 轮已单独接进下面的 `walk` job**
+    #     （起服务 + 装 Chromium；入口是 scripts/verify_ui_walk.sh）
+    #   * 异步验收 / 表格三态 / 列表契约 / 裁剪体检：仍需起服务 + 浏览器，暂不接
+    #   * verify_db_sources.py：内部会拉起服务进程，且本机要配托管解释器 + .pylibs
+    #   * check_doc_env_contract.py：读 docs/*.md，而 docs 按 .gitignore 不上传
+    #   * 变异的 M487/M489：目标 docs/生产环境部署指南.md 不在仓库
+    #     （脚本里已把这两条单列为「本机专属」，CI 上 docs 不在则不纳入）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # 让子进程用 runner 自带的 python，而不是本机托管路径。
+      AF_PY: python
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-guards-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-guards-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: 横向尺子（自包含的那些）
+      run: |
+        python scripts/check_field_contract.py
+        python scripts/check_static_guard_teeth.py
+        python scripts/check_scanner_file_coverage.py
+        python scripts/check_guard_targets_exist.py
+        python scripts/check_duplicate_defs.py
+        python scripts/check_ui_ruler_contract.py
+        python scripts/check_ruler_registry.py
+        python scripts/check_request_field_consumption.py
+        python scripts/check_enum_branch_coverage.py
+        python scripts/check_unwired_modules.py
+        python scripts/check_unwired_symbols.py
+
+  mutations:
+    # 第 106 轮（H9）：变异检验改成**分片矩阵**。原先它挂在 guards job 里串行
+    # 跑全量（2026-10-20 实测约 40 分钟），任一条慢都能把整个 job 拖到超时。
+    # 分片清单与 `final_sweep.MUTATION_BATCHES` **逐字相同**；
+    # `tests/test_ci_shards.py` 会验证「各片之和 == 锚点总数、且互不重叠」——
+    # 分片的绿不等于全量的绿，只有这个和能证明全量真的量了。
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["M1", "M2", "M3", "M4", "M5", "M6,M7,M8,M9"]
+    env:
+      AF_PY: python
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-mutations-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-mutations-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: 守卫的牙（分片 ${{ matrix.shard }}）
+      run: python scripts/check_guards_mutation.py --only "${{ matrix.shard }}"
+
+  security:
+    # 第 93 轮（E3 供应链安全）：把「被跟踪文件里没有真密钥」变成 CI 的一道门。
+    # 与 test/lint/guards/walk 并行（不 `needs`）；纯静态扫描，**不起服务**，
+    # 所以连依赖都不用装（脚本只用标准库 + 共享尺子）。
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: 密钥扫描（被跟踪文件里没有真密钥）
+      run: python scripts/check_secret_scan.py
+
+  dependency-audit:
+    # 第 109 轮（H6）：把「新增依赖漏洞」变成 CI 的一道门。
+    # 先按 requirements.lock 装出实际运行环境，再审计这个环境；存量条目
+    # 逐条写在 security/pip-audit-baseline.json（含严重度与结论），
+    # **新增**命中一律判负。安装器 pip 不属于应用运行时，由脚本显式排除。
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-audit-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-audit-
+
+    - name: Install locked dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: Dependency audit (new findings fail)
+      run: python scripts/check_dependency_audit.py
+
+    - name: Upload audit report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: pip-audit-report-${{ github.run_attempt }}
+        path: logs/pip-audit-current.json
+        if-no-files-found: ignore
+
+  history-security:
+    # 第 105 轮（H12）：扫**历史提交**里的密钥（第 93 轮只扫当前被跟踪文件）。
+    # 必须完整克隆（fetch-depth: 0）：默认的浅克隆只有 1 个提交，
+    # 那样「历史干净」只是「没看到历史」——正是本项目反复修的「没量成」。
+    # 已知暴露按条目打印（待撤销的 GitHub PAT，见 SECURITY.md），
+    # **新增命中**一律判负。
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: 历史密钥扫描（完整克隆）
+      run: python scripts/check_history_secrets.py
+
+    - name: Upload audit report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: history-secrets-report-${{ github.run_attempt }}
+        path: logs/history-secrets.json
+        if-no-files-found: ignore
+
+  eval:
+    # 第 94 轮（E2 LLM/RAG 评测门禁）：把「评测分数够不够高」变成 CI 的一道门
+    # （对标 promptfoo 的「评测即 CI 用例」、RAGAS 的「指标化」）。
+    # 与 test/lint/guards/security/walk 并行（不 `needs`）；**不起服务、不连库、
+    # 不需要密钥** —— 用本仓 `RAGEvaluator`（无 LLM 时恒走规则法，分数可复现）
+    # 跑内嵌黄金集，对综合分/忠实度/判别力设阈值；不达标即失败。
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-eval-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-eval-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: 评测门禁（RAG 指标阈值）
+      run: python scripts/check_eval_gate.py
+
+  otlp:
+    # 第 95 轮（E4 可观测性上探）：把「trace 能导出成合规 OTLP」变成 CI 的一道门
+    # （对标 Langfuse 的分层 trace + OTLP）。与 test/lint/guards/security/eval/walk
+    # 并行（不 `needs`）；**不起服务、不连库、不连 collector** —— 用本仓真实 `Trace`
+    # 造一棵固定追踪树，编码成 OTLP/JSON 并校验结构合规（含未配置 collector 时的 no-op）。
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-otlp-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-otlp-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: OTLP 导出（结构合规 + 未配置 collector 时不报错）
+      run: python scripts/check_otlp_export.py
+
+  walk:
+    # 第 88 轮：把「41 页真浏览器走查」接进 CI —— 消掉 guards job 里那条
+    # 排除项（「需要起服务 + 浏览器」）。走查的入口是 `scripts/verify_ui_walk.sh`：
+    # 它**复用唯一来源** `scripts/_ui_server.sh` 起服务（本地 `verify_ui_all.sh`
+    # 走的也是同一份，本地与 CI 于是跑的是同一段代码），再桌面 + 窄屏各走一遍。
+    # 为什么值得单起一个 job：这是**唯一的页面级端到端检查**，能抓住静态断言
+    # 与接口测试都看不见的缺陷（例如第 85 轮那个「追踪页取数函数被同名函数
+    # 静默覆盖」——切过去一个请求都不发、控制台无报错）。让它只在本地跑，
+    # 就意味着这类缺陷能在 PR 上静默合入。
+    #
+    # 与 test/lint/guards 并行（不 `needs`），互不拖慢。
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Cache pip
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-walk-${{ hashFiles('requirements.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-walk-
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.lock
+
+    - name: 装浏览器栈（Chromium）
+      run: python -m playwright install --with-deps chromium
+
+    - name: 41 页全站走查（桌面 + 窄屏）
+      # `AF_CHROME` 指向 **playwright 自带的 Chromium**：runner 上另有系统 Chrome，
+      # 而 `verify_ui_walk.py::_chrome()` 会走 `shutil.which("google-chrome")`
+      # 把它挑走 —— 用一把「版本与 playwright 不配套」的浏览器去驱动，
+      # 失败时 `browser_stack` 只会报「浏览器栈不可用」（退 4），
+      # 那是**没量成**、不是被测对象的毛病。指到配套的那把，口径才确定。
+      # 取不到时留空：`_chrome()` 会回落到 runner 自带的浏览器，不至于空跑。
+      run: |
+        AF_PY=python \
+        AF_CHROME="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -path '*chrome-linux*' | head -1)" \
+        bash scripts/verify_ui_walk.sh
+
+    - name: Upload walk logs on failure
+      # 第 106 轮（H9）：走查失败时把 `logs/walk-report.json`（逐页结论）
+      # 与服务日志一起上传。没有它，CI 上只看到「exit=1」，还得本地复现。
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: walk-logs-${{ github.run_attempt }}
+        path: |
+          logs/
+        if-no-files-found: ignore
