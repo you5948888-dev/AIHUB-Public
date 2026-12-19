@@ -54,7 +54,7 @@ pyyaml>=6.0
 
 # 测试
 pytest>=8.0.0
-pytest-cov>=5.0.0
+pytest-cov>=7.1.0
 pytest-asyncio>=0.23.0
 
 # 依赖安全审计（H6）：CI 的 dependency-audit job 与本地共用同一把尺子。
